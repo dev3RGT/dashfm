@@ -506,6 +506,85 @@
   }
   .add-show-row:hover { border-color: var(--gold); color: var(--gold); background: rgba(245,168,0,0.04); }
 
+  /* ── NEWS: CATEGORY MANAGER ── */
+  .category-manager {
+    background: var(--panel);
+    border: 1px solid var(--line-soft);
+    border-radius: 16px;
+    padding: 20px 22px;
+    margin-bottom: 24px;
+  }
+  .category-manager h2 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 20px;
+    letter-spacing: 0.02em;
+    margin-bottom: 4px;
+  }
+  .category-manager-sub { color: var(--muted); font-size: 12.5px; margin-bottom: 16px; }
+
+  .category-add-form { display: flex; gap: 10px; margin-bottom: 16px; }
+  .category-add-form input {
+    flex: 1;
+    background: var(--card);
+    border: 1px solid var(--line-soft);
+    color: var(--text);
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 13.5px;
+    font-family: inherit;
+  }
+  .category-add-form input:focus { outline: none; border-color: var(--gold); background: #262626; }
+
+  .category-chip-list { display: flex; flex-wrap: wrap; gap: 10px; }
+  .category-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--card);
+    border: 1px solid var(--line-soft);
+    color: var(--text);
+    padding: 7px 8px 7px 14px;
+    border-radius: 50px;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .category-chip button {
+    background: rgba(226,72,60,0.14);
+    border: none;
+    color: #FF8079;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1;
+    padding: 0;
+    transition: background 0.2s, color 0.2s;
+  }
+  .category-chip button:hover { background: var(--danger); color: white; }
+  .category-empty { color: var(--muted); font-size: 12.5px; }
+
+  /* ── NEWS: ITEM ROWS (reuses .show-row / .show-fields / .item-list layout) ── */
+  .news-thumb {
+    width: 96px;
+    height: 96px;
+    border-radius: 12px;
+    flex-shrink: 0;
+    overflow: hidden;
+    background: var(--card);
+    border: 1px solid var(--line-soft);
+  }
+  .news-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .news-thumb .no-img {
+    width: 100%; height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--muted);
+    background: linear-gradient(145deg, #2a2a2a 0%, #444444 100%);
+  }
+
   /* ── Toast ── */
   #toastWrap {
     position: fixed;
@@ -583,7 +662,7 @@
     main { padding: 24px 16px 90px; }
     .show-row { flex-wrap: wrap; }
     .show-fields { grid-template-columns: 1fr; }
-    .show-preview { width: 100%; height: 140px; }
+    .show-preview, .news-thumb { width: 100%; height: 140px; }
     .row-actions { flex-direction: row; width: 100%; }
     .row-actions .btn { flex: 1; }
     .brand-text-sub { display: none; }
@@ -645,6 +724,7 @@
     <div class="tabs">
       <button class="tab-btn active" data-tab="shows">Daily Lineup <span class="count" id="showsCount">0</span></button>
       <button class="tab-btn" data-tab="carousel">Photo Carousel <span class="count" id="carouselCount">0</span></button>
+      <button class="tab-btn" data-tab="news">News <span class="count" id="newsCount">0</span></button>
     </div>
 
     <!-- SHOWS TAB -->
@@ -670,6 +750,31 @@
         </div>
       </div>
       <div class="carousel-grid" id="carouselGrid"></div>
+    </section>
+
+    <!-- NEWS TAB -->
+    <section class="tab-panel" id="tab-news">
+      <div class="panel-head">
+        <div>
+          <h1>Newsroom</h1>
+          <p>Manage categories and every story on the public news page. Drag the handle to reorder; the order here matches the order on the site.</p>
+        </div>
+      </div>
+
+      <div class="category-manager">
+        <h2>Categories</h2>
+        <p class="category-manager-sub">These appear as filter buttons on the public news page. Assign one to each story below.</p>
+        <form class="category-add-form" id="categoryAddForm">
+          <input type="text" id="categoryNameInput" placeholder="e.g. Community, Sport, Music…" maxlength="40" required />
+          <button type="submit" class="btn btn-gold btn-sm">+ Add category</button>
+        </form>
+        <div class="category-chip-list" id="categoryList"></div>
+      </div>
+
+      <div class="item-list" id="newsList"></div>
+      <div style="margin-top:14px;">
+        <button class="add-show-row" id="addNewsBtn">+ Add a news card</button>
+      </div>
     </section>
   </main>
 </div>
@@ -804,7 +909,7 @@ function friendlyAuthError(code) {
 
 document.getElementById('logoutBtn').addEventListener('click', () => signOut(auth));
 
-let unsubShows = null, unsubCarousel = null;
+let unsubShows = null, unsubCarousel = null, unsubNews = null, unsubCategories = null;
 
 onAuthStateChanged(auth, (user) => {
   if (user) {
@@ -821,6 +926,8 @@ onAuthStateChanged(auth, (user) => {
     loginScreen.style.display = 'flex';
     if (unsubShows) { unsubShows(); unsubShows = null; }
     if (unsubCarousel) { unsubCarousel(); unsubCarousel = null; }
+    if (unsubNews) { unsubNews(); unsubNews = null; }
+    if (unsubCategories) { unsubCategories(); unsubCategories = null; }
   }
 });
 
@@ -981,12 +1088,18 @@ function makeSortable(container, itemSelector, onReorder) {
 ─────────────────────────────────────────────────────────── */
 const showsRef = ref(db, 'shows');
 const carouselRef = ref(db, 'carousel');
+const newsRef = ref(db, 'news');
+const newsCategoriesRef = ref(db, 'newsCategories');
 let showsCache = {};
 let carouselCache = {};
+let newsCache = {};
+let categoriesCache = {};
 
 function initData() {
   if (unsubShows) unsubShows();
   if (unsubCarousel) unsubCarousel();
+  if (unsubNews) unsubNews();
+  if (unsubCategories) unsubCategories();
 
   unsubShows = onValue(showsRef, async (snap) => {
     const val = snap.val();
@@ -1008,6 +1121,17 @@ function initData() {
     carouselCache = val;
     renderCarousel();
   }, (err) => { console.error(err); toast('Could not load carousel: ' + err.message, 'error'); });
+
+  unsubNews = onValue(newsRef, (snap) => {
+    newsCache = snap.val() || {};
+    renderNews();
+  }, (err) => { console.error(err); toast('Could not load news: ' + err.message, 'error'); });
+
+  unsubCategories = onValue(newsCategoriesRef, (snap) => {
+    categoriesCache = snap.val() || {};
+    renderCategories();
+    renderNews();
+  }, (err) => { console.error(err); toast('Could not load categories: ' + err.message, 'error'); });
 }
 
 async function seedShows() {
@@ -1417,6 +1541,264 @@ async function addSlide() {
     toast('Could not add slide: ' + err.message, 'error');
   }
 }
+
+/* ──────────────────────────────────────────────────────────
+   CATEGORIES — RENDER + CRUD
+   Stored ascending (order 0 = first) — same convention as
+   Shows/Carousel. The public news page reads this list to
+   build its filter pills, in this same order.
+─────────────────────────────────────────────────────────── */
+function sortedCategoryEntries() {
+  return Object.entries(categoriesCache).sort((a, b) => (a[1].order ?? 0) - (b[1].order ?? 0));
+}
+
+const categoryList = document.getElementById('categoryList');
+
+function renderCategories() {
+  const entries = sortedCategoryEntries();
+
+  if (entries.length === 0) {
+    categoryList.innerHTML = `<p class="category-empty">No categories yet — add one above so stories can be filtered on the public site.</p>`;
+    return;
+  }
+
+  categoryList.innerHTML = entries.map(([id, cat]) => `
+    <span class="category-chip" data-id="${id}">
+      ${escapeHtml(cat.name || '')}
+      <button type="button" data-role="deleteCategory" title="Delete category">×</button>
+    </span>`).join('');
+
+  categoryList.querySelectorAll('[data-role="deleteCategory"]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const chipId = btn.closest('.category-chip').dataset.id;
+      const name = categoriesCache[chipId]?.name || 'this category';
+      const ok = await askConfirm('Delete this category?', `"${name}" will no longer appear as a filter on the news page. Stories already tagged with it keep the text, but it won't be filterable until you re-add it.`);
+      if (!ok) return;
+      try {
+        await remove(ref(db, `newsCategories/${chipId}`));
+        toast(`"${name}" deleted`);
+      } catch (err) {
+        toast('Delete failed: ' + err.message, 'error');
+      }
+    });
+  });
+}
+
+document.getElementById('categoryAddForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = document.getElementById('categoryNameInput');
+  const name = input.value.trim();
+  if (!name) return;
+  const exists = Object.values(categoriesCache).some(c => (c.name || '').toLowerCase() === name.toLowerCase());
+  if (exists) { toast('That category already exists', 'error'); return; }
+
+  const entries = sortedCategoryEntries();
+  try {
+    await push(newsCategoriesRef, { name, order: entries.length, createdAt: Date.now() });
+    input.value = '';
+    toast(`"${name}" category added`);
+  } catch (err) {
+    toast('Could not add category: ' + err.message, 'error');
+  }
+});
+
+/* ──────────────────────────────────────────────────────────
+   NEWS — RENDER + CRUD
+   Stored DESCENDING (higher order = shown first) to match the
+   sort already used by the live public news.html — so the top
+   row in this admin list is always the top card on the site.
+   New cards get the highest order so they land at the top.
+─────────────────────────────────────────────────────────── */
+function sortedNewsEntries() {
+  return Object.entries(newsCache).sort((a, b) => {
+    const ao = a[1].order, bo = b[1].order;
+    if (ao !== undefined && bo !== undefined && ao !== bo) return bo - ao;
+    return (b[1].createdAt || 0) - (a[1].createdAt || 0);
+  });
+}
+
+const newsList = document.getElementById('newsList');
+const newsCountEl = document.getElementById('newsCount');
+
+function categoryOptionsHtml(selected) {
+  let opts = `<option value="" ${!selected ? 'selected' : ''}>Uncategorized</option>`;
+  opts += sortedCategoryEntries().map(([, cat]) => {
+    const name = cat.name || '';
+    return `<option value="${escapeHtml(name)}" ${selected === name ? 'selected' : ''}>${escapeHtml(name)}</option>`;
+  }).join('');
+  return opts;
+}
+
+function renderNews() {
+  const entries = sortedNewsEntries();
+  newsCountEl.textContent = entries.length;
+
+  if (entries.length === 0) {
+    newsList.innerHTML = `
+      <div class="empty-state">
+        <h3>No news posted yet</h3>
+        <p>Add your first story — it'll appear on the public news page instantly.</p>
+      </div>`;
+    return;
+  }
+
+  newsList.innerHTML = entries.map(([id, item]) => newsRowTemplate(id, item)).join('');
+  entries.forEach(([id]) => attachNewsRowHandlers(id));
+
+  makeSortable(newsList, '.news-row', async (newOrderIds) => {
+    // Top of the admin list = highest order = first card on the site.
+    const updates = {};
+    newOrderIds.forEach((id, i) => { updates[`${id}/order`] = newOrderIds.length - 1 - i; });
+    setSaveState('saving');
+    try {
+      await update(newsRef, updates);
+      setSaveState('synced');
+    } catch (err) {
+      setSaveState('error');
+      toast('Could not save new order: ' + err.message, 'error');
+    }
+  });
+}
+
+function newsRowTemplate(id, item) {
+  const hasImg = !!item.imageUrl;
+  const previewHtml = hasImg
+    ? `<img src="${escapeHtml(item.imageUrl)}" alt="" />`
+    : `<div class="no-img"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg></div>`;
+
+  return `
+  <div class="show-row news-row" data-id="${id}" draggable="true">
+    <div class="drag-handle" title="Drag to reorder">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="8" cy="6" r="1.6"/><circle cx="16" cy="6" r="1.6"/><circle cx="8" cy="12" r="1.6"/><circle cx="16" cy="12" r="1.6"/><circle cx="8" cy="18" r="1.6"/><circle cx="16" cy="18" r="1.6"/></svg>
+    </div>
+
+    <div class="news-thumb" data-role="preview">${previewHtml}</div>
+
+    <div class="show-fields">
+      <div class="field">
+        <label>Headline</label>
+        <input type="text" data-field="title" value="${escapeHtml(item.title || '')}" placeholder="e.g. Road closures this weekend" />
+      </div>
+      <div class="field">
+        <label>Date</label>
+        <input type="date" data-field="date" value="${escapeHtml(item.date || '')}" />
+      </div>
+      <div class="field full">
+        <label>Category</label>
+        <select data-field="category">${categoryOptionsHtml(item.category || '')}</select>
+      </div>
+
+      <div class="field full">
+        <div class="upload-row">
+          <div class="field" style="margin-bottom:0;">
+            <label>Image</label>
+            <input type="file" accept="image/*" data-field="imageFile" />
+            <div class="upload-progress" data-role="progress"><div class="upload-progress-bar" data-role="progressBar"></div></div>
+            <div class="helper-text">Or paste an image URL below.</div>
+            <input type="text" data-field="imageUrl" value="${escapeHtml(item.imageUrl || '')}" placeholder="https://…" style="margin-top:8px;" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row-actions">
+      <button class="btn btn-gold btn-sm" data-role="save">Save</button>
+      <button class="btn btn-danger btn-sm" data-role="delete">Delete</button>
+    </div>
+  </div>`;
+}
+
+function attachNewsRowHandlers(id) {
+  const row = newsList.querySelector(`.news-row[data-id="${id}"]`);
+  if (!row) return;
+
+  const previewEl = row.querySelector('[data-role="preview"]');
+  let pendingImageUrl = newsCache[id]?.imageUrl || '';
+
+  function refreshPreview() {
+    previewEl.innerHTML = pendingImageUrl
+      ? `<img src="${escapeHtml(pendingImageUrl)}" alt="" />`
+      : `<div class="no-img"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg></div>`;
+  }
+
+  row.querySelector('[data-field="imageUrl"]').addEventListener('input', (e) => {
+    pendingImageUrl = e.target.value;
+    refreshPreview();
+  });
+
+  const fileInput = row.querySelector('[data-field="imageFile"]');
+  const progressWrap = row.querySelector('[data-role="progress"]');
+  const progressBar = row.querySelector('[data-role="progressBar"]');
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    if (!file) return;
+    progressWrap.classList.add('active');
+    progressBar.style.width = '0%';
+    try {
+      const url = await uploadToCloudinary(file, (pct) => { progressBar.style.width = pct + '%'; });
+      pendingImageUrl = url;
+      row.querySelector('[data-field="imageUrl"]').value = url;
+      refreshPreview();
+      toast('Image uploaded — click Save to apply');
+    } catch (err) {
+      toast('Upload failed: ' + err.message, 'error');
+    } finally {
+      setTimeout(() => progressWrap.classList.remove('active'), 500);
+    }
+  });
+
+  row.querySelector('[data-role="save"]').addEventListener('click', async () => {
+    const payload = {
+      title: row.querySelector('[data-field="title"]').value.trim(),
+      date: row.querySelector('[data-field="date"]').value,
+      category: row.querySelector('[data-field="category"]').value,
+      imageUrl: row.querySelector('[data-field="imageUrl"]').value.trim(),
+      updatedAt: Date.now()
+    };
+    if (!payload.title) { toast('Headline is required', 'error'); return; }
+
+    setSaveState('saving');
+    try {
+      await update(ref(db, `news/${id}`), payload);
+      setSaveState('synced');
+      toast(`"${payload.title}" saved`);
+    } catch (err) {
+      setSaveState('error');
+      toast('Save failed: ' + err.message, 'error');
+    }
+  });
+
+  row.querySelector('[data-role="delete"]').addEventListener('click', async () => {
+    const title = newsCache[id]?.title || 'this story';
+    const ok = await askConfirm('Delete this story?', `"${title}" will be removed from the public news page. This can't be undone.`);
+    if (!ok) return;
+    try {
+      await remove(ref(db, `news/${id}`));
+      toast(`"${title}" deleted`);
+    } catch (err) {
+      toast('Delete failed: ' + err.message, 'error');
+    }
+  });
+}
+
+document.getElementById('addNewsBtn').addEventListener('click', async () => {
+  const entries = sortedNewsEntries();
+  const topOrder = entries.length ? (entries[0][1].order ?? entries.length - 1) : -1;
+  const newItem = {
+    title: 'New story',
+    date: new Date().toISOString().slice(0, 10),
+    category: '',
+    imageUrl: '',
+    order: topOrder + 1,
+    createdAt: Date.now()
+  };
+  try {
+    await push(newsRef, newItem);
+    toast('New story added — edit it below, it will appear at the top of the public page');
+  } catch (err) {
+    toast('Could not add story: ' + err.message, 'error');
+  }
+});
 </script>
 </body>
 </html>
